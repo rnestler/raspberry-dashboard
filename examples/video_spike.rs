@@ -45,6 +45,24 @@ fn get_proc_address(ctx: &LoaderPtr, name: &str) -> *mut c_void {
     loader(&name) as *mut c_void
 }
 
+const FORMAT: &str = "bv*[vcodec^=avc1][height<=720][fps<=30]+ba[acodec^=mp4a]/b[vcodec^=avc1][height<=720][fps<=30]";
+
+/// Returns the video URL and, if it is separate, the audio URL.
+fn resolve(source: &str) -> (String, Option<String>) {
+    if !source.starts_with("https://") {
+        return (source.to_string(), None);
+    }
+    let output = std::process::Command::new("yt-dlp")
+        .args(["--no-playlist", "-f", FORMAT, "-g", "--", source])
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .expect("run yt-dlp");
+    assert!(output.status.success(), "yt-dlp failed");
+    let urls = String::from_utf8(output.stdout).expect("yt-dlp output is UTF-8");
+    let mut urls = urls.lines().map(str::to_string);
+    (urls.next().expect("yt-dlp returned no URL"), urls.next())
+}
+
 fn stats(mpv: &Mpv, rendered: u64, started: Instant) -> String {
     let int = |name| mpv.get_property::<i64>(name).unwrap_or(-1);
     let num = |name| mpv.get_property::<f64>(name).unwrap_or(f64::NAN);
@@ -77,17 +95,33 @@ fn main() {
     let audio = args.get(2).map_or("auto", String::as_str);
     let limit = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(600);
 
+    let (video, separate_audio) = resolve(&source);
+    println!("separate audio stream: {}", separate_audio.is_some());
+
     // Leaked on purpose: the render context borrows it until process exit.
     let mpv: &'static Mpv = Box::leak(Box::new(
         Mpv::with_initializer(|init| {
             init.set_option("vo", "libmpv")?;
             init.set_option("hwdec", hwdec)?;
             init.set_option("audio-device", audio)?;
-            init.set_option("ytdl", true)?;
-            init.set_option(
-                "ytdl-format",
-                "bv*[vcodec^=avc1][height<=720][fps<=30]+ba[acodec^=mp4a]/b[vcodec^=avc1][height<=720][fps<=30]",
-            )?;
+            // mpv's Lua scripts crash in LuaJIT on the Pi, so load none of them.
+            // Options unknown to the installed mpv version are ignored.
+            for option in [
+                "ytdl",
+                "load-scripts",
+                "osc",
+                "load-stats-overlay",
+                "load-console",
+                "load-auto-profiles",
+                "load-select",
+                "load-positioning",
+                "load-commands",
+                "load-context-menu",
+            ] {
+                if let Err(e) = init.set_option(option, "no") {
+                    println!("could not disable {option}: {e}");
+                }
+            }
             // Never block the UI thread waiting for a frame's display time.
             init.set_option("video-timing-offset", "0")?;
             Ok(())
@@ -125,7 +159,11 @@ fn main() {
                     let _ = weak.upgrade_in_event_loop(|ui| ui.window().request_redraw());
                 });
                 context = Some(ctx);
-                mpv.command("loadfile", &[&source, "replace"])
+                if let Some(url) = &separate_audio {
+                    mpv.command("change-list", &["audio-files", "append", url])
+                        .expect("add audio");
+                }
+                mpv.command("loadfile", &[&video, "replace"])
                     .expect("loadfile");
             }
             RenderingState::BeforeRendering => {

@@ -233,7 +233,7 @@ impl Player {
         match resolved {
             Some(Ok(streams)) => match self.load(&streams) {
                 Ok(()) => *self.phase.borrow_mut() = Phase::Playing,
-                Err(e) => self.fail(&format!("Could not start video: {e}")),
+                Err(e) => self.fail(&format!("Could not start video: {}", describe(&e))),
             },
             Some(Err(message)) => self.fail(&message),
             None => {}
@@ -270,7 +270,7 @@ impl Player {
                 }
                 Ok(_) => {}
                 Err(e) => {
-                    self.fail(&format!("Could not play video: {e}"));
+                    self.fail(&format!("Could not play video: {}", describe(&e)));
                     return;
                 }
             }
@@ -278,6 +278,18 @@ impl Player {
     }
 }
 
+/// libmpv's errors only print as numbers, so name the ones a viewer may see.
+fn describe(error: &libmpv2::Error) -> &'static str {
+    use libmpv2::mpv_error;
+    match error {
+        libmpv2::Error::Raw(mpv_error::LoadingFailed) => "the stream could not be loaded",
+        libmpv2::Error::Raw(mpv_error::UnknownFormat) => "unsupported video format",
+        libmpv2::Error::Raw(mpv_error::AoInitFailed) => "no sound output",
+        libmpv2::Error::Raw(mpv_error::VoInitFailed) => "no video output",
+        libmpv2::Error::Raw(mpv_error::NothingToPlay) => "nothing to play",
+        _ => "mpv error",
+    }
+}
 fn format_selector(max_height: u32) -> String {
     let video = format!("[vcodec^=avc1][height<={max_height}][fps<=30]");
     format!("bv*{video}+ba[acodec^=mp4a]/b{video}[acodec^=mp4a]")

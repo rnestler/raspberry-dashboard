@@ -8,7 +8,7 @@ Conflicts=getty@tty1.service
 Type=simple
 User=alarm
 Group=alarm
-SupplementaryGroups=input video
+SupplementaryGroups=input video audio
 Environment=DASHBOARD_CONFIG=/home/alarm/config.toml
 Environment=HOMEASSISTANT_TOKEN=your_homeassistant_token
 Environment=DASHBOARD_REMOTE_TOKEN=token_for_remote_access

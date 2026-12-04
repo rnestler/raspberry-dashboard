@@ -11,7 +11,7 @@ jobs:
     container: rnestler/archlinuxarm-rust:1.94.0
     steps:
       - uses: actions/checkout@v7
-      - run: pacman -Sy --noconfirm fontconfig libxkbcommon libinput mesa
+      - run: pacman -Sy --noconfirm fontconfig libxkbcommon libinput mesa mpv
       - uses: actions/cache@v6
         with:
           path: |
@@ -26,7 +26,7 @@ jobs:
           key: ${{ runner.os }}-cargo-build-target-${{ hashFiles('**/Cargo.lock') }}
 
       - run: cargo build
-      - run: cargo test
+      - run: cargo test --features youtube
 
   lint:
     runs-on: ubuntu-24.04

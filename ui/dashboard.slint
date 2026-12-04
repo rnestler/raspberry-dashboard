@@ -46,6 +46,8 @@ export component Dashboard inherits Window {
 
     callback next-widget();
     callback activate-widget(/* id */ int);
+    // Like activate-widget, but ignored while a video is playing.
+    callback auto-activate-widget(/* id */ int);
     callback deactivate-widget();
     callback quit();
 

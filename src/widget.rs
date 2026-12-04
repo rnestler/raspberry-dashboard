@@ -44,6 +44,17 @@ pub trait Widget {
     /// Default implementation is a no-op.
     fn on_activate(&self, _dashboard: &crate::Dashboard) {}
 
+    /// Called when another widget replaces this one on screen.
+    ///
+    /// Default implementation is a no-op.
+    fn on_deactivate(&self) {}
+
+    /// Whether automatic switches (auto-cycle, Snapcast) must leave this
+    /// widget on screen.  Manual switches still work.  Default: no.
+    fn holds_screen(&self) -> bool {
+        false
+    }
+
     /// Whether this widget is currently active.
     ///
     /// Inactive widgets are skipped by the auto-cycle timer but can still
@@ -120,6 +131,14 @@ impl WidgetController {
         }
     }
 
+    /// Like [`Self::switch_to`], but for switches the user did not ask for:
+    /// ignored while the current widget holds the screen.
+    pub fn auto_switch_to(&self, id: i32) {
+        if !self.widgets[self.current.get()].holds_screen() {
+            self.switch_to(id);
+        }
+    }
+
     /// Snapshot of `name → id` for every enabled widget.
     ///
     /// Used by the remote-control HTTP server to translate the widget
@@ -161,6 +180,9 @@ impl WidgetController {
     /// enabled widgets are candidates (used by manual TAB switching).
     pub fn advance(&self, active_only: bool) {
         let cur = self.current.get();
+        if active_only && self.widgets[cur].holds_screen() {
+            return;
+        }
         let len = self.widgets.len();
         for offset in 1..=len {
             let pos = (cur + offset) % len;
@@ -182,10 +204,13 @@ impl WidgetController {
 
     /// Internal helper: switch to the widget at `pos`.
     fn show(&self, pos: usize) {
+        let previous = self.current.replace(pos);
+        if previous != pos {
+            self.widgets[previous].on_deactivate();
+        }
         let Some(dashboard) = self.dashboard.upgrade() else {
             return;
         };
-        self.current.set(pos);
         let w = &self.widgets[pos];
         dashboard.set_current_widget(w.id());
         w.on_activate(&dashboard);
@@ -303,6 +328,73 @@ mod tests {
         assert_eq!(map.get("nowplaying"), Some(&1));
         assert_eq!(map.get("clock"), Some(&2));
         assert_eq!(map.len(), 3);
+    }
+
+    /// A widget that holds the screen until it is deactivated.
+    struct HoldingWidget {
+        holding: Cell<bool>,
+    }
+
+    impl Widget for HoldingWidget {
+        fn id(&self) -> i32 {
+            6
+        }
+        fn name(&self) -> &'static str {
+            "youtube"
+        }
+        fn init(&mut self, _dashboard: &crate::Dashboard) {}
+        fn on_deactivate(&self) {
+            self.holding.set(false);
+        }
+        fn is_active(&self) -> bool {
+            self.holding.get()
+        }
+        fn holds_screen(&self) -> bool {
+            self.holding.get()
+        }
+    }
+
+    /// Controller showing a holding widget, next to a plain widget with ID 1.
+    fn holding_controller() -> WidgetController {
+        WidgetController::for_test(vec![
+            Box::new(HoldingWidget {
+                holding: Cell::new(true),
+            }),
+            Box::new(TestWidget {
+                widget_id: 1,
+                widget_name: "snapcast",
+            }),
+        ])
+    }
+
+    #[test]
+    fn automatic_switches_do_not_replace_holding_widget() {
+        let controller = holding_controller();
+        controller.auto_switch_to(1);
+        controller.advance(true);
+        controller.deactivate_current();
+        assert_eq!(controller.current.get(), 0);
+    }
+
+    #[test]
+    fn manual_switches_replace_and_deactivate_holding_widget() {
+        let controller = holding_controller();
+        controller.advance(false);
+        assert_eq!(controller.current.get(), 1);
+        assert!(!controller.widgets[0].is_active());
+
+        let controller = holding_controller();
+        controller.switch_to(1);
+        assert_eq!(controller.current.get(), 1);
+        assert!(!controller.widgets[0].is_active());
+    }
+
+    #[test]
+    fn automatic_switch_works_once_released() {
+        let controller = holding_controller();
+        controller.widgets[0].on_deactivate();
+        controller.auto_switch_to(1);
+        assert_eq!(controller.current.get(), 1);
     }
 
     #[test]

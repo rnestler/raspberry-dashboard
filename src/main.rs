@@ -62,6 +62,12 @@ fn main() {
         ctrl.switch_to(id);
     });
 
+    // Same, but not requested by the user: ignored while a video is playing.
+    let ctrl = Rc::clone(&controller);
+    dashboard.on_auto_activate_widget(move |id| {
+        ctrl.auto_switch_to(id);
+    });
+
     // Quit via "q"
     let weak = dashboard.as_weak();
     dashboard.on_quit(move || {

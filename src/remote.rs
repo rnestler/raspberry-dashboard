@@ -10,6 +10,9 @@
 //!   Home Assistant's `switch.rest` platform via `body_on`/`body_off`)
 //! - `GET  /blank` → `{"blanked": bool}` — current state (used by
 //!   Home Assistant's `switch.rest` polling)
+//! - `POST /youtube/play` with body `{"url": "..."}` — play a shared video
+//! - `POST /youtube/pause` — pause or resume the video
+//! - `POST /youtube/stop` — stop the video
 //!
 //! Every request must carry `Authorization: Bearer <token>`.
 
@@ -58,6 +61,8 @@ pub fn spawn(
                 .route("/widget/:name", post(switch_widget))
                 .route("/blank", get(get_blank).post(set_blank_body))
                 .route("/blank/:action", post(set_blank))
+                .route("/youtube/play", post(youtube_play))
+                .route("/youtube/:action", post(youtube_control))
                 .with_state(state);
 
             info!("Remote control: listening on http://{listen}");
@@ -182,6 +187,68 @@ async fn set_blank_body(
     Ok("ok")
 }
 
+#[derive(Deserialize)]
+struct PlayRequest {
+    /// Shared text containing a YouTube link.
+    url: String,
+}
+
+/// Returns `Err(404)` if the YouTube widget is not enabled.
+fn check_youtube(state: &AppState) -> Result<(), StatusCode> {
+    if state.name_to_id.contains_key("youtube") {
+        Ok(())
+    } else {
+        warn!("Remote control: YouTube widget is not enabled");
+        Err(StatusCode::NOT_FOUND)
+    }
+}
+
+async fn youtube_play(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<PlayRequest>,
+) -> Result<&'static str, StatusCode> {
+    check_auth(&state, &headers)?;
+    check_youtube(&state)?;
+    // Only the ID is passed on, never the text itself.
+    let Some(id) = crate::youtube_url::extract_video_id(&body.url) else {
+        warn!("Remote control: no YouTube link in request");
+        return Err(StatusCode::BAD_REQUEST);
+    };
+    let id = slint::SharedString::from(id);
+    let handle = state.dashboard.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(dashboard) = handle.upgrade() {
+            dashboard.invoke_play_video(id);
+        }
+    });
+    Ok("ok")
+}
+
+async fn youtube_control(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(action): Path<String>,
+) -> Result<&'static str, StatusCode> {
+    check_auth(&state, &headers)?;
+    check_youtube(&state)?;
+    let run: fn(crate::Dashboard) = match action.as_str() {
+        "pause" => |d| d.invoke_toggle_video_pause(),
+        "stop" => |d| d.invoke_stop_video(),
+        _ => {
+            warn!("Remote control: unknown youtube action '{action}'");
+            return Err(StatusCode::NOT_FOUND);
+        }
+    };
+    let handle = state.dashboard.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(dashboard) = handle.upgrade() {
+            run(dashboard);
+        }
+    });
+    Ok("ok")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -193,6 +260,14 @@ mod tests {
             token: Arc::new(token.to_string()),
             dashboard: slint::Weak::default(),
         }
+    }
+
+    #[test]
+    fn check_youtube_requires_widget() {
+        let mut state = test_state("secret");
+        assert_eq!(check_youtube(&state), Err(StatusCode::NOT_FOUND));
+        state.name_to_id = Arc::new(HashMap::from([("youtube".to_string(), 6)]));
+        assert!(check_youtube(&state).is_ok());
     }
 
     #[test]

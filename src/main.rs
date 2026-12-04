@@ -11,6 +11,7 @@ mod weather;
 mod widget;
 #[cfg(feature = "youtube")]
 mod youtube;
+mod youtube_url;
 
 slint::include_modules!();
 

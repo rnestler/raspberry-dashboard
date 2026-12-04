@@ -189,6 +189,9 @@ impl Player {
             Phase::Idle => return,
             Phase::Resolving { cancelled, .. } => cancelled.store(true, Ordering::Relaxed),
             Phase::Playing | Phase::Error(_) => {
+                if matches!(previous, Phase::Playing) {
+                    log::info!("YouTube: stopped");
+                }
                 if let Err(e) = self.mpv.command("stop", &[]) {
                     log::error!("YouTube: stop failed: {e}");
                 }
@@ -265,6 +268,7 @@ impl Player {
             match event {
                 Ok(Event::PlaybackRestart) => self.set_status(""),
                 Ok(Event::EndFile(mpv_end_file_reason::Eof)) => {
+                    log::info!("YouTube: video ended");
                     self.stop_and_leave();
                     return;
                 }

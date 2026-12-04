@@ -99,6 +99,9 @@ thresholds = [18.0, 21.0, 25.0]
 #                            (used by HA's switch.rest body_on/body_off)
 #   GET  /blank              -> {"blanked": bool} — current state
 #                            (used by HA's switch.rest polling)
+#   POST /youtube/play       body {"url": "..."} — play a shared YouTube link
+#   POST /youtube/pause      pause or resume the video
+#   POST /youtube/stop       stop the video
 # Requires the DASHBOARD_REMOTE_TOKEN environment variable to be set —
 # without it this section is ignored.  Every request must include
 # `Authorization: Bearer <token>`.
@@ -148,3 +151,11 @@ poll_interval_secs = 300
 # forecast_days = 5
 # Forecast type: "daily" (default), "hourly", or "twice_daily".
 # forecast_type = "daily"
+
+# YouTube widget: plays videos sent to POST /youtube/play (see
+# [remote_control], which must be enabled too). Needs a build with the
+# "youtube" feature, plus mpv, yt-dlp and a JavaScript runtime.
+# [youtube]
+# max_height = 720         # highest resolution to request
+# audio_device = "auto"    # see: mpv --audio-device=help
+# hwdec = "no"             # mpv hardware decoding mode

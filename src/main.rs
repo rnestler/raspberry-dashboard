@@ -9,6 +9,8 @@ mod remote;
 mod snapcast;
 mod weather;
 mod widget;
+#[cfg(feature = "youtube")]
+mod youtube;
 
 slint::include_modules!();
 

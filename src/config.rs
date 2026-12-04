@@ -10,6 +10,7 @@ pub struct Config {
     pub quotes: Option<QuotesConfig>,
     pub weather: Option<WeatherConfig>,
     pub remote_control: Option<RemoteControlConfig>,
+    pub youtube: Option<YoutubeConfig>,
     /// Automatically advance to the next enabled widget every N seconds.
     pub widget_cycle_secs: Option<u64>,
     /// Start the dashboard with the screen blanked.
@@ -21,6 +22,29 @@ pub struct Config {
 pub struct RemoteControlConfig {
     /// Address to bind the HTTP server, e.g. "0.0.0.0:8765".
     pub listen: SocketAddr,
+}
+
+/// Only used when built with the `youtube` feature.
+#[cfg_attr(not(feature = "youtube"), allow(dead_code))]
+#[derive(Debug, Deserialize)]
+#[serde(default)]
+pub struct YoutubeConfig {
+    /// Highest video resolution to request, e.g. 720.
+    pub max_height: u32,
+    /// mpv audio device (see `mpv --audio-device=help`).
+    pub audio_device: String,
+    /// mpv hardware decoding mode.
+    pub hwdec: String,
+}
+
+impl Default for YoutubeConfig {
+    fn default() -> Self {
+        Self {
+            max_height: 720,
+            audio_device: "auto".to_string(),
+            hwdec: "no".to_string(),
+        }
+    }
 }
 
 /// Read the remote-control shared bearer token from the
@@ -186,6 +210,18 @@ mod tests {
     }
 
     #[test]
+    fn deserialize_youtube() {
+        let cfg: Config = toml::from_str("[youtube]").unwrap();
+        let youtube = cfg.youtube.unwrap();
+        assert_eq!(youtube.max_height, 720);
+        assert_eq!(youtube.audio_device, "auto");
+        assert_eq!(youtube.hwdec, "no");
+
+        let cfg: Config = toml::from_str("[youtube]\nmax_height = 480").unwrap();
+        assert_eq!(cfg.youtube.unwrap().max_height, 480);
+    }
+
+    #[test]
     fn default_config_is_empty() {
         let cfg = Config::default();
         assert!(cfg.snapcast.is_none());
@@ -194,6 +230,7 @@ mod tests {
         assert!(cfg.quotes.is_none());
         assert!(cfg.weather.is_none());
         assert!(cfg.remote_control.is_none());
+        assert!(cfg.youtube.is_none());
         assert!(cfg.widget_cycle_secs.is_none());
         assert!(!cfg.start_blanked);
     }

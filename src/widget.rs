@@ -221,7 +221,7 @@ impl WidgetController {
 /// return a [`WidgetController`] that owns them.
 ///
 /// Widget order: HomeAssistant (0), NowPlaying/Snapcast (1), Clock (2),
-/// DailyVerse (3), Quotes (4), Weather (5).  Optional widgets are only
+/// DailyVerse (3), Quotes (4), Weather (5), YouTube (6).  Optional widgets are only
 /// included when their config section is present.
 pub fn create_widgets(
     config: Config,
@@ -262,6 +262,14 @@ pub fn create_widgets(
         } else {
             log::warn!("Weather config present but HOMEASSISTANT_TOKEN not set – skipping widget");
         }
+    }
+    #[cfg(feature = "youtube")]
+    if let Some(youtube_config) = config.youtube {
+        widgets.push(Box::new(crate::youtube::YoutubeWidget::new(youtube_config)));
+    }
+    #[cfg(not(feature = "youtube"))]
+    if config.youtube.is_some() {
+        log::warn!("YouTube config present but built without the youtube feature – skipping");
     }
 
     let controller = WidgetController {

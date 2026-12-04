@@ -1,0 +1,13 @@
+// No background: the video is drawn underneath the Slint scene.
+export component YoutubeWidget inherits Rectangle {
+    in property <string> status: "";
+
+    if root.status != "": Text {
+        width: 80%;
+        text: root.status;
+        color: white;
+        font-size: 48px;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+    }
+}

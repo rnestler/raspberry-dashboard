@@ -3,6 +3,7 @@ import { NowPlayingWidget } from "nowplaying.slint";
 import { HomeAssistantWidget, SensorData } from "homeassistant.slint";
 import { DailyVerseWidget } from "dailyverse.slint";
 import { QuotesWidget } from "quotes.slint";
+import { YoutubeWidget } from "youtube.slint";
 import { WeatherWidget, ForecastEntry } from "weather.slint";
 export { SensorData, ForecastEntry }
 
@@ -42,13 +43,24 @@ export component Dashboard inherits Window {
     in property <string> weather-wind: "";
     in property <[ForecastEntry]> weather-forecasts;
 
+    // YouTube widget properties
+    in property <string> video-status: "";
+
     in-out property <bool> blanked: false;
+    changed blanked => {
+        if root.blanked {
+            root.stop-video();
+        }
+    }
 
     callback next-widget();
     callback activate-widget(/* id */ int);
     // Like activate-widget, but ignored while a video is playing.
     callback auto-activate-widget(/* id */ int);
     callback deactivate-widget();
+    callback play-video(/* video id */ string);
+    callback toggle-video-pause();
+    callback stop-video();
     callback quit();
 
     background: black;
@@ -63,6 +75,10 @@ export component Dashboard inherits Window {
             }
             if event.text == "b" {
                 root.blanked = !root.blanked;
+                return accept;
+            }
+            if event.text == Key.Escape {
+                root.stop-video();
                 return accept;
             }
             if event.text == "q" {
@@ -120,5 +136,9 @@ export component Dashboard inherits Window {
         weather-humidity: root.weather-humidity;
         weather-wind: root.weather-wind;
         weather-forecasts: root.weather-forecasts;
+    }
+
+    if !root.blanked && root.current-widget == 6: YoutubeWidget {
+        status: root.video-status;
     }
 }

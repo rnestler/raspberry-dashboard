@@ -22,7 +22,7 @@ cargo clippy --all-targets --all-features -- -D warnings  # Lint
 ```
 
 ```bash
-cross build --target aarch64-unknown-linux-gnu --no-default-features --features backend-linuxkms-noseat --release  # Cross-compile for Pi
+cross build --target aarch64-unknown-linux-gnu --no-default-features --features backend-linuxkms-noseat,youtube --release  # Cross-compile for Pi
 ```
 
 The `backend-linuxkms-noseat` feature is used for Pi deployment (renders without a display server). Default feature uses the standard windowed backend for local development.
@@ -46,7 +46,7 @@ To add a new widget: create a module with a struct implementing `Widget`, regist
 - `on_activate(&self, &Dashboard)` — called each time the widget becomes visible. Used by Quotes to pick a new random quote; no-op for others.
 - `is_active(&self) -> bool` — whether the widget should be included in auto-cycle rotation. Default: `true`. Snapcast returns `false` when nothing is playing, causing the auto-cycle timer to skip it. Manual TAB switching still reaches inactive widgets.
 
-Widget indices: 0 = HomeAssistant (optional), 1 = NowPlaying (Snapcast, optional), 2 = Clock (always), 3 = DailyVerse (optional), 4 = Quotes (optional), 5 = Weather (optional).
+Widget indices: 0 = HomeAssistant (optional), 1 = NowPlaying (Snapcast, optional), 2 = Clock (always), 3 = DailyVerse (optional), 4 = Quotes (optional), 5 = Weather (optional), 6 = YouTube (optional, `youtube` feature).
 
 The 1-second `current_time` timer is a dashboard-level concern in `main.rs` (all widgets display the time via the shared Slint property).
 
@@ -65,6 +65,14 @@ The HA long-lived access token is read from the `HOMEASSISTANT_TOKEN` environmen
 ### Weather widget (`src/weather.rs`)
 
 Uses a Home Assistant weather entity. Fetches current conditions via `GET /api/states/<entity_id>` and forecasts via `POST /api/services/weather/get_forecasts`. HA condition strings are mapped to Unicode weather symbols. Forecast length is configurable (`forecast_days`, default 5). Forecast type can be `"daily"`, `"hourly"`, or `"twice_daily"` (default `"daily"`).
+
+### YouTube widget (`src/youtube.rs`)
+
+Built with the `youtube` feature. libmpv draws the video underneath the Slint scene from the `BeforeRendering` notifier, so `ui/youtube.slint` must not have a background. `yt-dlp` runs on a background thread to find the stream addresses; mpv's own Lua scripts stay disabled because they crash in LuaJIT on the Pi. `POST /youtube/play` only passes on the video ID (`src/youtube_url.rs`).
+
+While a video is active, `Widget::holds_screen` blocks automatic switches. Background threads must therefore use the `auto-activate-widget` callback for switches the user did not request. `on_deactivate` stops the video when another widget is shown.
+
+`cross-prebuild.sh` creates a link-only `libmpv.so.2` in the cross image.
 
 ## Deployment
 

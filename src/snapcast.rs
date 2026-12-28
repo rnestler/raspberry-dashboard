@@ -165,7 +165,7 @@ fn push_to_ui(
                     .and_then(load_image_from_bytes)
                     .unwrap_or_default();
                 dashboard.set_art_image(art_image);
-                dashboard.invoke_activate_widget(WIDGET_ID);
+                dashboard.invoke_auto_activate_widget(WIDGET_ID);
             } else {
                 dashboard.invoke_deactivate_widget();
             }
